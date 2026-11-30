@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# ====== EDIT THESE ======
+HOST="dreams-db.cchcymmikvsz.us-east-1.rds.amazonaws.com"
+USER="admin"
+export MYSQL_PWD='Dreams#12345'
+DIR="/home/db_files"
+# ========================
+
+# only these two files are imported
+declare -A DBMAP=(
+  ["dreamscommernce.sql"]="dreamscommerce-wp-marketplace"
+)
+
+for FILE in "${!DBMAP[@]}"; do
+  DB="${DBMAP[$FILE]}"
+  PATH_FILE="$DIR/$FILE"
+
+  echo ">>> Importing $FILE into database: $DB"
+
+  [[ -f "$PATH_FILE" ]] || { echo "    File not found: $PATH_FILE"; continue; }
+
+  mysql -h "$HOST" -u "$USER" -e "CREATE DATABASE IF NOT EXISTS \`$DB\` CHARACTER SET utf8mb4;" \
+    || { echo "    Could not create $DB"; continue; }
+
+  if mysql -h "$HOST" -u "$USER" "$DB" < "$PATH_FILE"; then
+    echo "    OK: $DB"
+  else
+    echo "    FAILED: $FILE"
+  fi
+done
+
+echo "Done."
