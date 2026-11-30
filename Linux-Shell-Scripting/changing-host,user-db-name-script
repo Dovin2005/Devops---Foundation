@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# ====== EDIT THESE ======
+NEW_HOST="dreams-db.cchcymmikvsz.us-east-1.rds.amazonaws.com"
+NEW_USER="admin"
+NEW_PASS='Dreams#12345'
+
+# "project folder" = "database name"
+declare -A PROJECTS=(
+  ["/mnt/data/truelysell-wp"]="truelysell-wp"
+  ["/mnt/data/dreamsalon-wp"]="dreamsalon-wp-marketplace"
+)
+# ========================
+
+get_val() {   # get_val CONSTANT FILE
+  grep -E "define\( *['\"]$1['\"]" "$2" | head -1 \
+    | sed -E "s/.*define\( *['\"]$1['\"] *, *['\"]([^'\"]*)['\"].*/\1/"
+}
+
+set_val() {   # set_val CONSTANT VALUE FILE
+  KEY="$1" VAL="$2" perl -pi -e '
+    BEGIN { $k = $ENV{KEY}; $v = $ENV{VAL}; }
+    s/(define\(\s*[\x27"]\Q$k\E[\x27"]\s*,\s*[\x27"])[^\x27"]*([\x27"])/$1$v$2/
+  ' "$3"
+}
+
+check() {     # check CONSTANT EXPECTED FILE
+  local KEY="$1" WANT="$2" FILE="$3" HAVE
+  HAVE=$(get_val "$KEY" "$FILE")
+  if [[ "$HAVE" == "$WANT" ]]; then
+    echo "    $KEY: same, OK"
+  else
+    [[ $KEY == "DB_PASSWORD" ]] && echo "    $KEY: different, CHANGED" \
+                                || echo "    $KEY: '$HAVE' -> '$WANT', CHANGED"
+    [[ -z "$BACKED_UP" ]] && { cp "$FILE" "$FILE.bak"; BACKED_UP=1; }
+    set_val "$KEY" "$WANT" "$FILE"
+  fi
+}
+
+for DIR in "${!PROJECTS[@]}"; do
+  CFG="$DIR/wp-config.php"
+  echo ">>> $DIR"
+  [[ -f "$CFG" ]] || { echo "    wp-config.php not found, skipped"; continue; }
+
+  BACKED_UP=""
+  check DB_HOST     "$NEW_HOST" "$CFG"
+  check DB_USER     "$NEW_USER" "$CFG"
+  check DB_PASSWORD "$NEW_PASS" "$CFG"
+  check DB_NAME     "${PROJECTS[$DIR]}" "$CFG"
+done
+
+echo "Done."
