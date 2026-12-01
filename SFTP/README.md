@@ -1,116 +1,189 @@
-SFTP User Setup on Ubuntu
-This guide creates an SFTP-only user named sftpuser, restricts the user to a dedicated directory, and allows file operations inside /uploads.
-1. Create the SFTP user
-Run on the Ubuntu server:
-sudo adduser sftpuserchange 
-Follow the prompts to set the password and user details.
+                                                                    # SFTP Server Setup on Ubuntu
+   
+## 1. Create SFTP User
 
-If the user already exists, do not run adduser again. Set or the password with:
+```bash
+sudo adduser sftpuser
+```
+
+Set the password when prompted.
+
+If the user already exists, change the password:
+
+```bash
 sudo passwd sftpuser
-Check the account:
-id sftpuser
-getent passwd sftpuser
-sudo passwd -S sftpuser
-2. Create the SFTP directory structure
-We use /srv/sftp/sftpuser as the chroot directory and /uploads as the writable directory inside it.
-sudo mkdir -p /srv/sftp/sftpuser/uploads
+```
 
-# Chroot path must be owned by root
+Verify the user:
+
+```bash
+id sftpuser
+sudo passwd -S sftpuser
+```
+
+## 2. Create SFTP Directory
+
+Create the directory structure:
+
+```bash
+sudo mkdir -p /srv/sftp/sftpuser/uploads
+```
+
+## 3. Set Directory Permissions
+
+The chroot directory and its parent directories must be owned by root.
+
+```bash
 sudo chown root:root /srv/sftp
 sudo chmod 755 /srv/sftp
 
 sudo chown root:root /srv/sftp/sftpuser
 sudo chmod 755 /srv/sftp/sftpuser
+```
 
-# SFTP user can write inside uploads
+Give ownership of the upload directory to the SFTP user:
+
+```bash
 sudo chown sftpuser:sftpuser /srv/sftp/sftpuser/uploads
 sudo chmod 755 /srv/sftp/sftpuser/uploads
-Check ownership and permissions:
+```
+
+Verify permissions:
+
+```bash
 sudo namei -l /srv/sftp/sftpuser/uploads
-Expected structure:
+```
+
+Expected directory structure:
+
+```text
 /srv                         root:root
 /srv/sftp                    root:root
-/srv/sftp/sftpuser            root:root
-/srv/sftp/sftpuser/uploads    sftpuser:sftpuser
-Important: The chroot directory and every parent directory in its path must be owned by root and must not be writable by group or others. The SFTP user's writable directory must be inside the chroot.
-3. Configure SSH
-Edit the SSH server configuration file:
+/srv/sftp/sftpuser           root:root
+/srv/sftp/sftpuser/uploads   sftpuser:sftpuser
+```
+
+## 4. Configure SSH
+
+Edit the SSH server configuration:
+
+```bash
 sudo nano /etc/ssh/sshd_config
-Add this block at the end of the file:
+```
+
+Add the following configuration at the end:
+
+```sshconfig
 Match User sftpuser
     PasswordAuthentication yes
     ChrootDirectory /srv/sftp/sftpuser
     ForceCommand internal-sftp -d /uploads
     AllowTcpForwarding no
     X11Forwarding no
-Save and exit.
-- Match User sftpuser: applies these settings to this user.
-- PasswordAuthentication yes: enables password login for this user.
-- ChrootDirectory: restricts the SFTP session to this directory.
-- ForceCommand internal-sftp -d /uploads: forces SFTP and starts in /uploads.
-- AllowTcpForwarding no and X11Forwarding no: disable these SSH features for this user.
-Use /etc/ssh/sshd_config (server configuration), not /etc/ssh/ssh_config (client configuration).
-4. Validate and reload SSH
-First validate the configuration:
-sudo sshd -t
-No output means the syntax check passed.
+```
 
-Check the effective settings:
-sudo sshd -T -C user=sftpuser,host=localhost,addr=127.0.0.1 \
-  | grep -iE 'passwordauthentication|chrootdirectory|forcecommand'
-Expected values include:
-passwordauthentication yes
-chrootdirectory /srv/sftp/sftpuser
-forcecommand internal-sftp -d /uploads
-Keep your current administrative SSH session open. Then reload SSH:
+## 5. Validate SSH Configuration
+
+Check the SSH configuration syntax:
+
+```bash
+sudo sshd -t
+```
+
+Check effective settings:
+
+```bash
+sudo sshd -T -C user=sftpuser,host=localhost,addr=127.0.0.1 | grep -iE 'passwordauthentication|chrootdirectory|forcecommand'
+```
+
+Reload SSH:
+
+```bash
 sudo systemctl reload ssh
-5. Connect from the client
-Run this from your client machine, replacing the IP with your server's IP:
+```
+
+**Note:** Keep your existing SSH session open until you verify a new connection.
+
+## 6. Connect to SFTP Server
+
+From the client machine:
+
+```bash
 sftp sftpuser@SERVER_IP
-Enter the sftpuser password when prompted.
+```
+
+Enter the password when prompted.
 
 Check the remote directory:
-pwd
-Expected:
-Remote working directory: /uploads
-6. Test file upload and download
-On the client shell (outside the SFTP prompt), create a test file:
-echo "SFTP test file" > test.txt
-Connect to the server:
-sftp sftpuser@SERVER_IP
-Inside the SFTP prompt, test:
+
+```sftp
 pwd
 ls
+```
+
+Expected working directory:
+
+```text
+/uploads
+```
+
+## 7. Test File Upload and Download
+
+Create a test file on the client machine:
+
+```bash
+echo "SFTP Test File" > test.txt
+```
+
+Connect to the SFTP server:
+
+```bash
+sftp sftpuser@SERVER_IP
+```
+
+Run these commands inside SFTP:
+
+```sftp
 put test.txt
 ls
-get test.txt downloaded-test.txt
+get test.txt
 rm test.txt
-ls
 exit
-If put test.txt reports No such file or directory, check the local file from inside SFTP using:
-lpwd
-lls
-put requires the source file to exist in the client's current local directory.
-7. Useful troubleshooting commands
-Run on the server:
-# Check directory ownership and permissions
+```
+
+## 8. Troubleshooting Commands
+
+Check directory permissions:
+
+```bash
 sudo namei -l /srv/sftp/sftpuser/uploads
+```
 
-# Check SSH configuration syntax
+Check SSH configuration:
+
+```bash
 sudo sshd -t
+```
 
-# Check account
+Check SFTP user:
+
+```bash
 id sftpuser
 sudo passwd -S sftpuser
+```
 
-# Check SSH logs after a failed login
+Check SSH logs:
+
+```bash
 sudo journalctl -u ssh -n 80 --no-pager
 sudo tail -n 50 /var/log/auth.log
-For detailed client-side connection information, run on the client:
-sftp -vvv sftpuser@SERVER_IP
-Important notes
-- The SFTP user is restricted to /srv/sftp/sftpuser; inside SFTP this appears as /.
-- The user starts in /uploads.
-- The user can write only where Linux filesystem permissions allow it.
-- Do not change ownership of a shared directory such as /mnt/data just to use it as a chroot. Use a dedicated SFTP directory instead.
-- Do not close your existing administrator SSH session until a new connection has been tested successfully.
+```
+
+## Important Notes
+
+- The chroot directory and all parent directories must be owned by `root:root`.
+- The upload directory must be owned by the SFTP user.
+- The SFTP user is restricted to the configured chroot directory.
+- The user starts inside `/uploads`.
+- Do not change ownership of shared application directories such as `/mnt/data` to configure SFTP.
+- Use a dedicated directory such as `/srv/sftp` for SFTP users.
