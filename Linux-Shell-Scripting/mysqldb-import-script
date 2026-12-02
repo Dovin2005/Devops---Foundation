@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # ====== EDIT THESE ======
-HOST="dreams-db.cchcymmikvsz.us-east-1.rds.amazonaws.com"
-USER="admin"
-export MYSQL_PWD='Dreams#12345'
+HOST=""
+USER=""
+export MYSQL_PWD=''
 DIR="/home/db_files"
 # ========================
 
